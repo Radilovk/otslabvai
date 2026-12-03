@@ -310,6 +310,9 @@ export default {
             break;
 
           case '/quest-submit':
+            // Публичен, вика AI (Gemini) — същият лимит на IP като при съветниците.
+            if (request.method !== 'POST') throw new UserFacingError('Method Not Allowed.', 405);
+            await assertAdvisorRateLimitOrThrow(request, env);
             response = await handleQuestSubmit(request, env, ctx);
             break;
 
