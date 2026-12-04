@@ -177,6 +177,22 @@ jobs:
             -H "Content-Type: text/plain" \
             --data-binary "$FITNESS1_API_KEY"
 
+      # DeepSeek (AI доставчик „deepseek“ в админа): ключът от GitHub secret DEEPSEEK_API → KV ai_deepseek_api_key
+      # (ai-settings-resolver.js го чете оттам). Без secret — стъпката се прескача.
+      - name: Set DeepSeek API key in KV
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "Skipping DeepSeek API key – secret not configured"
+            exit 0
+          fi
+          curl -s -X PUT \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/storage/kv/namespaces/d220db696e414b7cb3da2b19abd53d0f/values/ai_deepseek_api_key" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: text/plain" \
+            --data-binary "$DEEPSEEK_API_KEY" > /dev/null && echo "DeepSeek key: OK"
+
       - name: Set Sila API token in KV
         env:
           SILA_API_TOKEN: ${{ secrets.SILA_API_TOKEN }}

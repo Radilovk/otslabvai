@@ -8,6 +8,7 @@ export async function resolveAIApiKey(env, aiSettings) {
 
   const provider = aiSettings?.provider;
   if (provider === 'openai' && env.OPENAI_API_KEY) return env.OPENAI_API_KEY;
+  if (provider === 'deepseek' && env.DEEPSEEK_API_KEY) return env.DEEPSEEK_API_KEY;
   if (provider === 'google' && (env.GOOGLE_AI_API_KEY || env.GEMINI_API_KEY)) {
     return env.GOOGLE_AI_API_KEY || env.GEMINI_API_KEY;
   }

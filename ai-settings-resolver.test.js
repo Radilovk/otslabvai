@@ -22,6 +22,18 @@ describe('resolveAIApiKey', () => {
     expect(key).toBe('sk-env');
   });
 
+  test('взима DEEPSEEK_API_KEY от Worker secret', async () => {
+    const env = { DEEPSEEK_API_KEY: 'ds-env' };
+    const key = await resolveAIApiKey(env, { provider: 'deepseek' });
+    expect(key).toBe('ds-env');
+  });
+
+  test('взима ключа за DeepSeek от KV (ai_deepseek_api_key)', async () => {
+    const env = { PAGE_CONTENT: { get: async (k) => (k === 'ai_deepseek_api_key' ? 'ds-kv' : null) } };
+    const key = await resolveAIApiKey(env, { provider: 'deepseek' });
+    expect(key).toBe('ds-kv');
+  });
+
   test('взима GOOGLE_AI_API_KEY от Worker secret', async () => {
     const env = { GOOGLE_AI_API_KEY: 'g-env' };
     const key = await resolveAIApiKey(env, { provider: 'google' });

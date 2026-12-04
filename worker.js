@@ -1358,7 +1358,7 @@ async function handleSaveAISettings(request, env, ctx) {
     }
     
     // Validate settings
-    if (!settings.provider || !['cloudflare', 'openai', 'google'].includes(settings.provider)) {
+    if (!settings.provider || !['cloudflare', 'openai', 'google', 'deepseek'].includes(settings.provider)) {
         throw new UserFacingError("Невалиден AI доставчик.", 400);
     }
     
@@ -1591,6 +1591,9 @@ async function handleAIAssistant(request, env) {
             case 'openai':
                 extractedData = await callOpenAI(aiSettings, messages);
                 break;
+            case 'deepseek':
+                extractedData = await callDeepSeek(aiSettings, messages);
+                break;
             case 'google':
                 extractedData = await callGoogleAI(aiSettings, messages);
                 break;
@@ -1661,6 +1664,7 @@ async function callAIWithStoredSettings(env, messages, settingsOverride = null) 
     switch (aiSettings.provider) {
         case 'cloudflare': return callCloudflareAI(env, aiSettings, messages);
         case 'openai': return callOpenAI(aiSettings, messages);
+        case 'deepseek': return callDeepSeek(aiSettings, messages);
         case 'google': return callGoogleAI(aiSettings, messages);
         default: throw new UserFacingError("Невалиден AI доставчик.", 400);
     }
@@ -1808,9 +1812,9 @@ async function callCloudflareAI(env, settings, messages) {
 /**
  * Call OpenAI API
  */
-async function callOpenAI(settings, messages) {
-    const model = settings.model || 'gpt-4';
-    const endpoint = 'https://api.openai.com/v1/chat/completions';
+async function callOpenAI(settings, messages, opts = {}) {
+    const model = settings.model || opts.defaultModel || 'gpt-4';
+    const endpoint = opts.endpoint || 'https://api.openai.com/v1/chat/completions';
     
     const payload = {
         model: model,
@@ -1818,7 +1822,8 @@ async function callOpenAI(settings, messages) {
         max_tokens: settings.maxTokens || 4096,
         temperature: settings.temperature ?? 0.3,
         // Force the model to output only valid JSON — primary prevention mechanism.
-        response_format: { type: 'json_object' }
+        response_format: { type: 'json_object' },
+        ...(opts.extra || {})
     };
     
     const response = await fetch(endpoint, {
@@ -1855,6 +1860,28 @@ async function callOpenAI(settings, messages) {
     }
     
     return parseJsonFromAI(result.choices[0].message.content);
+}
+
+/**
+ * DeepSeek — същият формат като OpenAI (api-docs.deepseek.com, декември 2026).
+ * deepseek-flash: $0.30 вход / $1.20 изход за 1M токена в пик, наполовина извън пика
+ * (пик: пон–пет 01–04 и 06–10 UTC); повтореното начало на заявката (системния промпт) — ~50× по-евтино от кеша.
+ * Без „мислене“ (иначе е включено по подразбиране): тук се попълват полета в JSON — бързо и евтино.
+ * Ключ: DEEPSEEK_API_KEY (Worker secret) или въведеният в админа.
+ */
+const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash';
+const DEEPSEEK_RENAMED = { 'deepseek-chat': 'deepseek-flash', 'deepseek-reasoner': 'deepseek-flash', 'deepseek-v4-flash': 'deepseek-flash' };
+
+async function callDeepSeek(settings, messages) {
+    const requested = String(settings.model || '').trim().toLowerCase();
+    const model = /^deepseek/.test(requested) ? (DEEPSEEK_RENAMED[requested] || requested) : DEEPSEEK_DEFAULT_MODEL;
+    // JSON режимът иска думата „json“ в заявката, иначе връща празно.
+    const hasJson = messages.some((m) => /json/i.test(typeof m.content === 'string' ? m.content : ''));
+    const msgs = hasJson ? messages : [...messages, { role: 'user', content: 'Отговори само с валиден JSON.' }];
+    return callOpenAI({ ...settings, model }, msgs, {
+        endpoint: 'https://api.deepseek.com/chat/completions',
+        extra: { thinking: { type: 'disabled' } },
+    });
 }
 
 /**
